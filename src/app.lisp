@@ -35,6 +35,18 @@
   "Load the Rust gpui-ffi shared library and verify its ABI version."
   (cl-gpui.ffi:load-gpui-library path))
 
+#+(or win32 windows)
+(defun %ensure-dpi-awareness ()
+  "Make the process per-monitor DPI aware (v2) unless it already chose. Without it a GPUI
+window is laid out at 96 DPI and bitmap-stretched by Windows on a scaled display; an
+application normally declares this in its manifest, which a Lisp's executable does not."
+  (ignore-errors
+   (cffi:load-foreign-library "user32.dll")
+   ;; DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 is (HANDLE)-4. A process whose awareness is
+   ;; already set gets ERROR_ACCESS_DENIED and keeps it.
+   (cffi:foreign-funcall "SetProcessDpiAwarenessContext"
+                         :pointer (cffi:make-pointer (ldb (byte 64 0) -4)) :int)))
+
 (defun gpui-version ()
   "Return the version string of the loaded libgpui_ffi library."
   (load-gpui-library)
@@ -717,6 +729,8 @@ and DirectX drivers do not trigger spurious SBCL/ECL arithmetic conditions.
 Pass :HEADLESS T to run without a display server or GPU (for tests and CI)."
   (check-type on-ready function)
   (load-gpui-library)
+  #+(or win32 windows)
+  (unless headless (%ensure-dpi-awareness))
   (%install-callbacks)
   (let ((*on-ready-fn* on-ready))
     (setf *last-callback-error* nil
