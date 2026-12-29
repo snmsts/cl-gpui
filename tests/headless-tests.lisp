@@ -822,7 +822,7 @@
         (is (string= "" (ui:text-input-value inp)))))))
 
 (test headless-text-input-ime-cancel-and-marked-selection
-  (let* ((emoji (string (code-char #x1F600)))
+  (let* ((emoji (astral-string #x1F600))
          (prefix (concatenate 'string "a" emoji))
          (marked-str (concatenate 'string emoji "かな"))
          (input (ui:make-text-input :id "headless-ime-input" :value prefix))

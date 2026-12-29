@@ -709,6 +709,30 @@ Returns NIL on macOS and Windows where primary selection does not exist."
     (%check-ffi-status (cl-gpui.ffi:%gpui-app-quit) 'quit))
   t)
 
+#+(and dotcl (or win32 windows))
+(defun %call-on-sta-thread (fn)
+  "Call FN on a new thread in a single-threaded apartment, wait for it, and return its values.
+GPUI's Windows platform initializes OLE, which needs an STA thread; dotcl's threads (the main
+one included) are in the multithreaded apartment, where OleInitialize fails with
+RPC_E_CHANGED_MODE."
+  (let* ((values nil) (condition nil)
+         (thread (dotnet:new "System.Threading.Thread"
+                             (dotnet:make-delegate "System.Threading.ThreadStart"
+                                                   (lambda ()
+                                                     (handler-case (setf values (multiple-value-list (funcall fn)))
+                                                       (error (c) (setf condition c))))))))
+    (dotnet:invoke thread "SetApartmentState" (dotnet:static "System.Threading.ApartmentState" "STA"))
+    (dotnet:invoke thread "Start")
+    (dotnet:invoke thread "Join")
+    (when condition (error condition))
+    (values-list values)))
+
+#+(and dotcl (or win32 windows))
+(defun %sta-thread-p ()
+  (string= "STA" (dotnet:invoke (dotnet:invoke (dotnet:static "System.Threading.Thread" "CurrentThread")
+                                               "GetApartmentState")
+                                "ToString")))
+
 (defun run (on-ready &key (headless nil))
   "Start the GPUI application event loop and invoke ON-READY once initialized.
 Blocks the calling thread until QUIT is called or the platform exits.
@@ -716,6 +740,12 @@ Hardware floating-point traps are masked around the GPU event loop so Metal, Vul
 and DirectX drivers do not trigger spurious SBCL/ECL arithmetic conditions.
 Pass :HEADLESS T to run without a display server or GPU (for tests and CI)."
   (check-type on-ready function)
+  #+(and dotcl (or win32 windows))
+  (unless (or headless (%sta-thread-p))
+    (return-from run
+      (%call-on-sta-thread (lambda ()
+                             (unless (%sta-thread-p) (error "cl-gpui: could not start an STA thread"))
+                             (run on-ready :headless headless)))))
   (load-gpui-library)
   (%install-callbacks)
   (let ((*on-ready-fn* on-ready))

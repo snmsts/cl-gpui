@@ -5,6 +5,13 @@
 
 (in-package #:cl-gpui/tests)
 
+(defun astral-string (code)
+  "The string of the one code point CODE above #xFFFF. On dotcl, whose characters are UTF-16
+code units, that is a surrogate pair: two characters."
+  #+dotcl (let ((c (- code #x10000)))
+            (coerce (list (code-char (+ #xD800 (ash c -10))) (code-char (+ #xDC00 (logand c #x3FF)))) 'string))
+  #-dotcl (string (code-char code)))
+
 (def-suite cl-gpui-suite
   :description "Complete test suite for cl-gpui.")
 

@@ -271,19 +271,34 @@
       (ignore-errors (uiop:delete-empty-directory tmp-dir)))))
 
 (test utf16-offset-conversions
-  (let ((s (format nil "a~C~Cb" (code-char #x03BB) (code-char #x1F600))))
+  (let ((s (concatenate 'string "a" (string (code-char #x03BB)) (astral-string #x1F600) "b")))
     ;; a (1) + λ (1) + 😀 (2) + b (1) = 5 UTF-16 code units, 4 Lisp chars
-    (is (= 4 (length s)))
-    (is (= 5 (cl-gpui::%string-utf16-length s)))
-    (is (= 0 (cl-gpui::%char-index-to-utf16-index s 0)))
-    (is (= 1 (cl-gpui::%char-index-to-utf16-index s 1)))
-    (is (= 2 (cl-gpui::%char-index-to-utf16-index s 2)))
-    (is (= 4 (cl-gpui::%char-index-to-utf16-index s 3)))
-    (is (= 5 (cl-gpui::%char-index-to-utf16-index s 4)))
-    (is (= 0 (cl-gpui::%utf16-index-to-char-index s 0)))
-    (is (= 2 (cl-gpui::%utf16-index-to-char-index s 2)))
-    (is (= 3 (cl-gpui::%utf16-index-to-char-index s 4)))
-    (is (= 4 (cl-gpui::%utf16-index-to-char-index s 5)))))
+    ;; (5 on dotcl, whose characters are UTF-16 code units: there the two indexes agree)
+    #-dotcl
+    (progn
+      (is (= 4 (length s)))
+      (is (= 5 (cl-gpui::%string-utf16-length s)))
+      (is (= 0 (cl-gpui::%char-index-to-utf16-index s 0)))
+      (is (= 1 (cl-gpui::%char-index-to-utf16-index s 1)))
+      (is (= 2 (cl-gpui::%char-index-to-utf16-index s 2)))
+      (is (= 4 (cl-gpui::%char-index-to-utf16-index s 3)))
+      (is (= 5 (cl-gpui::%char-index-to-utf16-index s 4)))
+      (is (= 0 (cl-gpui::%utf16-index-to-char-index s 0)))
+      (is (= 2 (cl-gpui::%utf16-index-to-char-index s 2)))
+      (is (= 3 (cl-gpui::%utf16-index-to-char-index s 4)))
+      (is (= 4 (cl-gpui::%utf16-index-to-char-index s 5))))
+    #+dotcl
+    (progn
+      (is (= 5 (length s)))
+      (is (= 5 (cl-gpui::%string-utf16-length s)))
+      (dotimes (i 6)
+        (is (= i (cl-gpui::%char-index-to-utf16-index s i)))
+        (is (= i (cl-gpui::%utf16-index-to-char-index s i)))))
+    ;; UTF-8: a (1) + λ (2) + 😀 (4) + b (1) = 8 bytes, the same on every implementation
+    (is (= 8 (cl-gpui::%string-utf8-byte-length s)))
+    (is (= 7 (cl-gpui::%string-utf8-byte-length s 0 (1- (length s)))))
+    (is (= (1- (length s)) (cl-gpui::%utf8-byte-index-to-char-index s 7)))
+    (is (= 2 (cl-gpui::%utf8-byte-index-to-char-index s 3)))))
 
 (defun %make-key-ev (key &key modifiers)
   (cl-gpui::make-event :kind :key-down :key key :modifiers modifiers))
@@ -346,7 +361,7 @@
     (is-false (%send-key input "a"))
 
     ;; Unicode (including astral emoji = 2 UTF-16 units) + IME composition lifecycle
-    (let ((emoji (string (code-char #x1F600))))
+    (let ((emoji (astral-string #x1F600)))
       (ui:on-text-input input (concatenate 'string "a" emoji))
       (is (string= (concatenate 'string "a" emoji) (ui:text-input-value input)))
       ;; UTF-16 cursor is at 3 (1 for 'a' + 2 for emoji)

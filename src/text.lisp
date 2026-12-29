@@ -8,6 +8,12 @@
   (let ((code (char-code ch)))
     (cond ((< code #x80) 1)
           ((< code #x800) 2)
+          ;; dotcl's characters are UTF-16 code units (CHAR-CODE-LIMIT is #x10000), so a
+          ;; code point above #xFFFF is a surrogate pair of two characters. Its four UTF-8
+          ;; bytes are counted on the low surrogate: a byte offset after the pair then maps to
+          ;; the character after it, and one before it to the high surrogate.
+          #+dotcl ((<= #xD800 code #xDBFF) 0)
+          #+dotcl ((<= #xDC00 code #xDFFF) 4)
           ((< code #x10000) 3)
           (t 4))))
 
